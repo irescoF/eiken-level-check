@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- 外部音声サーバーのブロックを解除する重要タグ -->
+  <meta name="referrer" content="no-referrer">
+  <title>イレスコ 英検レベル診断</title>
+  <!-- Chart.js（レーダーチャート用） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Canvas-confetti（紙吹雪演出） -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- 外部CSS -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="quest-card">
+    <!-- 正誤フィードバック演出 -->
+    <div id="feedback" class="feedback-overlay">GREAT!</div>
+
+    <!-- 1. スタート画面 -->
+    <div id="screen-start" class="screen active">
+      <div class="title-banner">
+        <div class="title-sub">イレスコ探究ラボ</div>
+        <div class="title-main">英検レベル診断</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="player-name">キミの なまえ をおしえてね！</label>
+        <input type="text" id="player-name" class="text-input" placeholder="例: はると" maxlength="10">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">いまの がくねん は？</label>
+        <div class="grade-selector">
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '1年')">1年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '2年')">2年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '3年')">3年</button>
+          <button type="button" class="grade-btn active" onclick="selectGrade(this, '4年')">4年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '5年')">5年</button>
+          <button type="button" class="grade-btn" onclick="selectGrade(this, '6年')">6年</button>
+          <button type="button" class="grade-btn grade-btn-wide" onclick="selectGrade(this, '中学生')">中学生</button>
+        </div>
+      </div>
+
+      <button type="button" class="btn-action" onclick="startQuest()">レベルしんだんスタート！</button>
+
+      <!-- トップページ下部：何級がどのくらいのレベルかの参考表 -->
+      <section class="level-guide-section" aria-label="英検の級とレベルの目安">
+        <div class="level-guide-title">📚 どの級がどのくらいのレベル？（参考）</div>
+        <p class="level-guide-note">
+          最初はぜんぶ完璧じゃなくて大丈夫！「できた！」を重ねるステップとして活用しよう。
+        </p>
+        <table class="level-table">
+          <thead>
+            <tr>
+              <th>級</th>
+              <th>レベル目安</th>
+              <th>ひとこと</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="級-badge lv5">5級</span></td>
+              <td>中学1年修了程度</td>
+              <td>最初のチャレンジにぴったり！</td>
+            </tr>
+            <tr>
+              <td><span class="級-badge lv4">4級</span></td>
+              <td>中学中級程度</td>
+              <td>できる表現がぐっと広がる！</td>
+            </tr>
+            <tr>
+              <td><span class="級-badge lv3">3級</span></td>
+              <td>中学卒業程度</td>
+              <td>日常のやり取りの大きな目安！</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- 2. 診断・問題画面 -->
+    <div id="screen-quiz" class="screen">
+      <div class="quest-header">
+        <div class="q-step" id="q-counter">だい 1 / 10 もん</div>
+        <div class="exp-bar-bg">
+          <div class="exp-bar-fill" id="exp-bar"></div>
+        </div>
+      </div>
+
+      <div class="question-box">
+        <span class="cat-badge" id="q-category">単語</span>
+        <div class="q-text" id="q-text">Loading...</div>
+        <button type="button" id="audio-btn" class="audio-btn" onclick="playQuestionAudio()" style="display: none;">
+          🔊 音声をきく（もう1かい）
+        </button>
+      </div>
+
+      <div class="options-grid" id="options-container">
+        <!-- 4択ボタン -->
+      </div>
+    </div>
+
+    <!-- 3. 結果画面 -->
+    <div id="screen-result" class="screen">
+      <div class="result-badge">
+        <div class="result-greeting" id="res-greeting">〇〇くんの 診断結果発表！</div>
+        <div class="result-grade" id="res-level">英検4級 チャレンジャー！</div>
+      </div>
+
+      <div class="radar-wrapper">
+        <canvas id="radarChart"></canvas>
+      </div>
+
+      <div class="message-card">
+        <div class="message-title" id="res-title">スーパーハイレベル！</div>
+        <div class="message-body" id="res-desc">
+          診断結果の解説がここに入ります。
+        </div>
+      </div>
+
+      <!-- 結果発表ページ：受験してみようかなと思わせる応援カード -->
+      <div class="encourage-card">
+        <div class="encourage-title">✨ 「ちょっと受験してみようかな？」と思ったら</div>
+        <ul class="encourage-list">
+          <li><strong>合格ラインは約60％が目安：</strong> 100点満点じゃなくても合格が狙えるテストです。今の「できた！」を大切にしよう。</li>
+          <li><strong>日常会話は3級レベルがひとつの目安：</strong> まずは5級・4級で小さな成功体験をつみながら、ステップアップしていけます。</li>
+          <li><strong>英語はコミュニケーションツールの一つ：</strong> テストの点数だけでなく、「伝わった！」「話せた！」という楽しさを広げるための道具です。</li>
+        </ul>
+      </div>
+
+      <div class="notice-lab">
+        ★ この画面のまま、ラボの先生に声をかけてね！
+      </div>
+
+      <button type="button" class="btn-action btn-retry" onclick="resetQuest()">
+        もういちど 挑戦する
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // ★ スプレッドシート連携用GASのウェブアプリURL
+    // （GASのURLを使っている場合はここに貼り付けてください）
+    // ==========================================
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbx7bcKrIkbDBdqXbu3N4eo6lgcn96n1y1B7MudNXIGsTMmlWJr7W105ckGBFhx4MJhgJg/exec';
+
+    // --- 状態管理 ---
+    let allQuestions = [];
+    let activeQuestions = [];
+    let currentIndex = 0;
+    let selectedGrade = '4年';
+    let playerName = '';
+    let radarChartInstance = null;
+    let isAnswering = false;
+
+    const categoryScores = {
+      '単語': { correct: 0, total: 0 },
+      'リスニング': { correct: 0, total: 0 },
+      '会話': { correct: 0, total: 0 },
+      '文法': { correct: 0, total: 0 }
+    };
+    let totalCorrect = 0;
+
+    // --- 効果音生成（Web Audio API） ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    // --- オーディオプレイヤー（全端末安定再生用） ---
+    const sharedAudioPlayer = new Audio();
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+    function unlockAudioForMobile() {
+      if (!audioCtx) {
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      sharedAudioPlayer.src = SILENT_WAV;
+      sharedAudioPlayer.play().then(() => {
+        sharedAudioPlayer.pause();
+      }).catch(() => {});
+    }
+
+    function playSoundEffect(type) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      const now = audioCtx.currentTime;
+      if (type === 'correct') {
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.15);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else {
+        osc.frequency.setValueAtTime(196.00, now);
+        osc.frequency.exponentialRampToValueAtTime(164.81, now + 0.2);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+    }
+
+    // --- ハイブリッド英語リスニング音声 ---
+    let preferredFemaleVoice = null;
+
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return;
+
+      preferredFemaleVoice = voices.find(v =>
+        v.lang.startsWith('en') && (
+          v.name.includes('Samantha') ||
+          v.name.includes('Google US English') ||
+          v.name.includes('Victoria') ||
+          v.name.includes('Karen') ||
+          v.name.includes('Zira') ||
+          v.name.toLowerCase().includes('female')
+        )
+      ) || voices.find(v => v.lang.startsWith('en'));
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+      loadVoices();
+    }
+
+    function playOnlineFemaleVoice(text, isManualClick = false) {
+      const cleanText = text.trim();
+      const encoded = encodeURIComponent(cleanText);
+      const urls = [
+        `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=en-US&q=${encoded}`,
+        `https://api.streamelements.com/kappa/v2/speech?voice=Joanna&text=${encoded}`,
+        `https://dict.youdao.com/dictvoice?audio=${encoded}&type=2`
+      ];
+
+      let attempt = 0;
+      const audioBtn = document.getElementById('audio-btn');
+
+      function tryPlay() {
+        if (attempt >= urls.length) {
+          if (audioBtn) {
+            audioBtn.classList.add('pulse-attention');
+            audioBtn.innerHTML = '🔊 ここをタップして 音声をきく！';
+          }
+          return;
+        }
+
+        sharedAudioPlayer.onerror = () => {
+          attempt++;
+          tryPlay();
+        };
+
+        sharedAudioPlayer.src = urls[attempt];
+        sharedAudioPlayer.playbackRate = 0.92;
+
+        const playPromise = sharedAudioPlayer.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => {
+              if (audioBtn) {
+                audioBtn.classList.remove('pulse-attention');
+                audioBtn.innerHTML = '🔊 もう1かい 聞く';
+              }
+            })
+            .catch(() => {
+              if (!isManualClick && audioBtn) {
+                audioBtn.classList.add('pulse-attention');
+                audioBtn.innerHTML = '🔊 ここをタップして 音声をきく！';
+              } else {
+                attempt++;
+                tryPlay();
+              }
+            });
+        }
+      }
+
+      tryPlay();
+    }
+
+    function speakEnglish(text, isManualClick = false) {
+      if (!text) return;
+      sharedAudioPlayer.pause();
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      loadVoices();
+
+      if ('speechSynthesis' in window && preferredFemaleVoice) {
+        const uttr = new SpeechSynthesisUtterance(text);
+        uttr.voice = preferredFemaleVoice;
+        uttr.lang = 'en-US';
+        uttr.rate = 0.88;
+        uttr.pitch = 1.1;
+        uttr.onerror = () => playOnlineFemaleVoice(text, isManualClick);
+        window.speechSynthesis.speak(uttr);
+      } else {
+        playOnlineFemaleVoice(text, isManualClick);
+      }
+    }
+
+    // --- 画面遷移制御 ---
+    function showScreen(screenId) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById(screenId);
+      if (target) target.classList.add('active');
+    }
+
+    function selectGrade(btn, grade) {
+      document.querySelectorAll('.grade-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedGrade = grade;
+    }
+
+    // --- スプレッドシート（GAS API）から問題データを取得 ---
+    window.onload = async function() {
+      if (GAS_API_URL && GAS_API_URL.startsWith('https://')) {
+        try {
+          const response = await fetch(GAS_API_URL);
+          const data = await response.json();
+          if (Array.isArray(data) && data.length > 0) {
+            allQuestions = data;
+          }
+        } catch (err) {
+          console.warn('GASからの問題読込をスキップし、内蔵問題を使用します:', err);
+        }
+      }
+    };
+
+    function startQuest() {
+      unlockAudioForMobile();
+      loadVoices();
+      const nameInput = document.getElementById('player-name').value.trim();
+      playerName = nameInput || 'チャレンジャー';
+
+      setupQuestionPool();
+
+      currentIndex = 0;
+      totalCorrect = 0;
+      for (const cat in categoryScores) {
+        categoryScores[cat].correct = 0;
+        categoryScores[cat].total = 0;
+      }
+
+      showScreen('screen-quiz');
+      renderCurrentQuestion();
+    }
+
+    function setupQuestionPool() {
+      const defaultQuestions = [
+        { id:'D01', level:'5', category:'単語', questionText:'「<ruby>林檎<rt>りんご</rt></ruby>」を英語でいうと？', audioText:'', correctAnswer:'apple', options:['apple','orange','banana','grape'] },
+        { id:'D02', level:'5', category:'リスニング', questionText:'音声をきいて、正しい返事をえらぼう。', audioText:'Good morning!', correctAnswer:'Good morning!', options:['Good morning!','Good night.','Goodbye.','Thank you.'] },
+        { id:'D03', level:'5', category:'会話', questionText:'A: How are you?<br>B: ( &nbsp; )', audioText:'', correctAnswer:'I am fine.', options:['I am fine.','I am ten.','Yes, I am.','No, thank you.'] },
+        { id:'D04', level:'4', category:'単語', questionText:'「<ruby>昨日<rt>きのう</rt></ruby>」を意味する英語は？', audioText:'', correctAnswer:'yesterday', options:['yesterday','tomorrow','today','weekend'] },
+        { id:'D05', level:'4', category:'リスニング', questionText:'音声をきいて、質問の答えをえらぼう。', audioText:'What sport do you like?', correctAnswer:'I like tennis.', options:['I like tennis.','I have a dog.','At two oclock.','Yes, I do.'] },
+        { id:'D06', level:'4', category:'会話', questionText:'A: What time is it now?<br>B: ( &nbsp; )', audioText:'', correctAnswer:'It is four thirty.', options:['It is four thirty.','It is sunny.','It is ten dollars.','It is my bag.'] },
+        { id:'D07', level:'4', category:'文法', questionText:'空欄に入る言葉をえらぼう。<br>She ( &nbsp; ) to music yesterday.', audioText:'', correctAnswer:'listened', options:['listened','listen','listens','listening'] },
+        { id:'D08', level:'3', category:'単語', questionText:'「〜に興味がある」という意味のセットは？', audioText:'', correctAnswer:'be interested in', options:['be interested in','be good at','be surprised at','be famous for'] },
+        { id:'D09', level:'3', category:'リスニング', questionText:'音声をきいて、適切なリアクションをえらぼう。', audioText:'Why were you late for school today?', correctAnswer:'Because I missed the bus.', options:['Because I missed the bus.','At eight in the morning.','I went by bicycle.','With my friends.'] },
+        { id:'D10', level:'3', category:'文法', questionText:'空欄に入る言葉をえらぼう。<br>This is the picture ( &nbsp; ) I took in Okinawa.', audioText:'', correctAnswer:'which', options:['which','who','where','when'] }
+      ];
+
+      const source = (allQuestions && allQuestions.length >= 10) ? allQuestions : defaultQuestions;
+
+      const q5 = source.filter(q => String(q.level) === '5');
+      const q4 = source.filter(q => String(q.level) === '4');
+      const q3 = source.filter(q => String(q.level) === '3');
+
+      const pickRandom = (arr, n) => {
+        const shuffled = [...arr].sort(() => 0.5 - Math.random());
+        return shuffled.slice(0, n);
+      };
+
+      const pool = [
+        ...pickRandom(q5, 3),
+        ...pickRandom(q4, 4),
+        ...pickRandom(q3, 3)
+      ];
+
+      while (pool.length < 10 && source.length > pool.length) {
+        const remaining = source.filter(q => !pool.includes(q));
+        pool.push(remaining[Math.floor(Math.random() * remaining.length)]);
+      }
+
+      activeQuestions = pool;
+    }
+
+    function renderCurrentQuestion() {
+      isAnswering = false;
+      const q = activeQuestions[currentIndex];
+
+      if (categoryScores[q.category]) {
+        categoryScores[q.category].total++;
+      } else {
+        categoryScores[q.category] = { correct: 0, total: 1 };
+      }
+
+      document.getElementById('q-counter').innerText = `だい ${currentIndex + 1} / ${activeQuestions.length} もん`;
+      const progressPercent = (currentIndex / activeQuestions.length) * 100;
+      document.getElementById('exp-bar').style.width = `${progressPercent}%`;
+
+      document.getElementById('q-category').innerText = q.category;
+      document.getElementById('q-text').innerHTML = q.questionText;
+
+      const audioBtn = document.getElementById('audio-btn');
+      audioBtn.classList.remove('pulse-attention');
+      audioBtn.innerHTML = '🔊 音声をきく（もう1かい）';
+
+      if (q.audioText && q.audioText.trim() !== '') {
+        audioBtn.style.display = 'inline-flex';
+        setTimeout(() => speakEnglish(q.audioText, false), 250);
+      } else {
+        audioBtn.style.display = 'none';
+      }
+
+      const container = document.getElementById('options-container');
+      container.innerHTML = '';
+      const shuffledOptions = [...q.options].sort(() => 0.5 - Math.random());
+
+      shuffledOptions.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn';
+        btn.innerText = opt;
+        btn.onclick = () => handleAnswer(opt, q.correctAnswer, btn);
+        container.appendChild(btn);
+      });
+    }
+
+    function playQuestionAudio() {
+      const q = activeQuestions[currentIndex];
+      if (q && q.audioText) {
+        speakEnglish(q.audioText, true);
+      }
+    }
+
+    function handleAnswer(selected, correct, targetBtn) {
+      if (isAnswering) return;
+      isAnswering = true;
+
+      unlockAudioForMobile();
+
+      const q = activeQuestions[currentIndex];
+      const isCorrect = (selected === correct);
+      const feedback = document.getElementById('feedback');
+
+      if (isCorrect) {
+        playSoundEffect('correct');
+        targetBtn.classList.add('correct');
+        totalCorrect++;
+        if (categoryScores[q.category]) categoryScores[q.category].correct++;
+        feedback.innerText = 'GREAT! ✨';
+        feedback.style.color = '#4ade80';
+      } else {
+        playSoundEffect('wrong');
+        targetBtn.classList.add('wrong');
+        feedback.innerText = 'Nice Try! 👍';
+        feedback.style.color = '#f87171';
+      }
+
+      feedback.classList.add('show');
+
+      setTimeout(() => {
+        feedback.classList.remove('show');
+        currentIndex++;
+        if (currentIndex < activeQuestions.length) {
+          renderCurrentQuestion();
+        } else {
+          finishQuest();
+        }
+      }, 1100);
+    }
+
+    function finishQuest() {
+      document.getElementById('exp-bar').style.width = '100%';
+
+      let recommended = '5級';
+      let title = '';
+      let desc = '';
+      let badgeLevel = '';
+
+      if (totalCorrect >= 8) {
+        recommended = '3級';
+        badgeLevel = '英検3級 チャレンジャー！';
+        title = '【神候補レベル】！';
+        desc = `${playerName}さんの英語センスはまさにインクレディブル！中学卒業レベルの「英検3級」に手が届くビッグなパワーを秘めているぞ！ラボの先生と一緒に神レベル合格を目指そう！`;
+      } else if (totalCorrect >= 5) {
+        recommended = '4級';
+        badgeLevel = '英検4級 チャレンジャー！';
+        title = '【天才候補レベル】！';
+        desc = `英語の聞き取りも会話もバッチリなスーパーハイレベル！中学中級の「英検4級」にグングン挑戦できるぞ！この調子で新しい英語の扉を開こう！`;
+      } else if (totalCorrect >= 3) {
+        recommended = '5級';
+        badgeLevel = '英検5級 チャレンジャー！';
+        title = '【上等候補レベル】！';
+        desc = `英語の土台パワーがしっかり身についているハイレベル！まずは最初の大きなステップ「英検5級」合格をサクッと掴み取ろう！`;
+      } else {
+        recommended = '5級準備';
+        badgeLevel = '5級準備クエスト マスター！';
+        title = '【スター候補レベル】！';
+        desc = `最後まであきらめずに挑戦したキミは本当にすごい！キミの英語パワーはこれからどんどん伸びる「のびしろ無限大」！まずは『5級準備コース』から冒険をスタートして、英語の世界を楽しもう！`;
+      }
+
+      document.getElementById('res-greeting').innerText = `${playerName}さん（${selectedGrade}）の診断結果`;
+      document.getElementById('res-level').innerText = badgeLevel;
+      document.getElementById('res-title').innerText = title;
+      document.getElementById('res-desc').innerText = desc;
+
+      confetti({
+        particleCount: 90,
+        spread: 60,
+        origin: { y: 0.6 }
+      });
+
+      renderRadarChart();
+      showScreen('screen-result');
+
+      if (GAS_API_URL && GAS_API_URL.startsWith('https://')) {
+        const payload = {
+          name: playerName,
+          grade: selectedGrade,
+          recommendedLevel: recommended,
+          totalScore: totalCorrect,
+          categoryScores: {
+            '単語': categoryScores['単語'] ? categoryScores['単語'].correct : 0,
+            'リスニング': categoryScores['リスニング'] ? categoryScores['リスニング'].correct : 0,
+            '会話': categoryScores['会話'] ? categoryScores['会話'].correct : 0,
+            '文法': categoryScores['文法'] ? categoryScores['文法'].correct : 0
+          }
+        };
+
+        fetch(GAS_API_URL, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }).catch(err => console.warn('結果送信エラー:', err));
+      }
+    }
+
+    function renderRadarChart() {
+      const ctx = document.getElementById('radarChart').getContext('2d');
+      if (radarChartInstance) {
+        radarChartInstance.destroy();
+      }
+
+      const labels = ['単語力', 'リスニング力', '会話力', '文法力'];
+      const rawScores = [
+        categoryScores['単語'] ? (categoryScores['単語'].correct / Math.max(categoryScores['単語'].total, 1)) * 100 : 70,
+        categoryScores['リスニング'] ? (categoryScores['リスニング'].correct / Math.max(categoryScores['リスニング'].total, 1)) * 100 : 70,
+        categoryScores['会話'] ? (categoryScores['会話'].correct / Math.max(categoryScores['会話'].total, 1)) * 100 : 70,
+        categoryScores['文法'] ? (categoryScores['文法'].correct / Math.max(categoryScores['文法'].total, 1)) * 100 : 70
+      ];
+
+      const mappedData = rawScores.map(score => Math.max(Math.round(score), 40));
+
+      radarChartInstance = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '英語パワー',
+            data: mappedData,
+            backgroundColor: 'rgba(56, 189, 248, 0.35)',
+            borderColor: '#0284c7',
+            borderWidth: 3,
+            pointBackgroundColor: '#f59e0b',
+            pointBorderColor: '#ffffff',
+            pointRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          scales: {
+            r: {
+              min: 0,
+              max: 100,
+              ticks: { display: false, stepSize: 25 },
+              pointLabels: {
+                font: { family: "'M PLUS Rounded 1c', sans-serif", size: 13, weight: '700' },
+                color: '#334155'
+              },
+              grid: { color: '#cbd5e1' },
+              angleLines: { color: '#cbd5e1' }
+            }
+          },
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+    }
+
+    function resetQuest() {
+      showScreen('screen-start');
+    }
+  </script>
+</body>
+</html>
